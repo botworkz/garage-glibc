@@ -1,5 +1,5 @@
 # To publish: set VERSION to a release and land it on main.
-# - 2.6.0.1 is Garage's version and our count for it, and 2.6.0.1-dev is no release yet.
+# - 2.6.0.bw.001 is Garage's version and our count for it, and 2.6.0.bw.001-dev is no release yet.
 # - `publish` pushes the image that `image` has tested to ghcr.io/botworkz/garage-glibc, as
 #   VERSION and `latest`, and makes the GitHub release.
 # - A version that has been released isn't published again.
@@ -76,8 +76,8 @@ jobs:
         is_release=false
         if [[ $version == *-* ]]; then
           echo "$version is no release"
-        elif [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[1-9][0-9]*$ ]]; then
-          echo "::error::VERSION is '$version', not Garage's version and a count, such as 2.6.0.1"
+        elif [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+\.bw\.[0-9]{3}$ || $version == *.000 ]]; then
+          echo "::error::VERSION is '$version', not Garage's version and a count, such as 2.6.0.bw.001"
           exit 1
         elif gh release view "v$version" >/dev/null 2>&1; then
           echo "::warning::v$version has been released already, so nothing is published"

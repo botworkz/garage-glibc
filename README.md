@@ -30,9 +30,9 @@ can't update these, which are in the [Dockerfile](./Dockerfile):
 
 ## Releases
 
-[`VERSION`](./VERSION) is Garage's version and our count for it, such as `2.6.0.1`; with `-dev` after it, it's no release.
-Once a release lands on `main`, CI publishes it as `ghcr.io/botworkz/garage-glibc:2.6.0.1`, and as `latest`. The build
-fails if `VERSION` doesn't fit the Garage that the Dockerfile names.
+[`VERSION`](./VERSION) is Garage's version and our count for it, such as `2.6.0.bw.001`; with `-dev` after it, it's no
+release. Once a release lands on `main`, CI publishes it as `ghcr.io/botworkz/garage-glibc:2.6.0.bw.001`, and as
+`latest`. The build fails if `VERSION` doesn't fit the Garage that the Dockerfile names.
 
 ## Licences
 
