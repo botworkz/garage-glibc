@@ -1,1 +1,30 @@
 # garage-glibc
+
+A docker image of [Garage](https://garagehq.deuxfleurs.fr/), the S3 store, built against glibc. Garage's own release is
+built against musl, whose memory allocator costs it CPU time under load: with glibc's it needs less.
+
+It is Garage's own source at the release's commit, with no line changed, built for size and speed. The image is
+distroless and runs as `nonroot` (65532), who has to be able to write to Garage's directories. The program is `/garage`.
+It is for x86-64, and the program by itself runs with glibc 2.35 or newer.
+
+```console
+docker build -t garage-glibc .
+./test garage-glibc
+```
+
+Of the release's features these are left out: the K2V API, the `fjall` database, finding other nodes through Consul or
+Kubernetes, traces over OTLP, logs to syslog or journald, and the browser's interface.
+
+## Updates
+
+Everything is pinned. Dependabot updates the two images that the build starts from, the actions, and yamllint. It can't
+update these, which are in the [Dockerfile](./Dockerfile):
+
+- **Garage:** `GARAGE_VERSION`, `GARAGE_COMMIT`, `GARAGE_SHA256` and `RUST` move together, by hand. The build fails if
+  they don't fit each other.
+- **Debian's packages for the build:** `DEBIAN_AT`, a time on [snapshot.debian.org](https://snapshot.debian.org/).
+
+## Licences
+
+Garage is under the [AGPL, version 3](https://github.com/deuxfleurs-org/garage/blob/main-v2/LICENSE), and so is
+the program in the image. This repository's own files are under the [GPL, version 3](./LICENSE).

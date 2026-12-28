@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Tries an image: starts Garage, puts a file in, reads it back, and looks which libc is loaded.
+#
+#   ./test garage-glibc
+set -euo pipefail
+
+image=${1:?the image to try}
+name=garage-test-$$
+dir=$(mktemp -d)
+# The image's own user reads it.
+chmod 0755 "$dir"
+trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT
+
+hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
+
+fail() {
+    echo "NOT OK  $1" >&2
+    docker logs "$name" >&2 || true
+    exit 1
+}
+
+cat > "$dir/garage.toml" <<'TOML'
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "lmdb"
+replication_factor = 1
+rpc_bind_addr = "127.0.0.1:3901"
+
+[s3_api]
+api_bind_addr = "0.0.0.0:3900"
+s3_region = "garage"
+TOML
+
+# For this run alone.
+key=GK$(hex 12)
+secret=$(hex 32)
+docker run -d --name "$name" -p 127.0.0.1::3900 \
+    -v "$dir/garage.toml:/etc/garage.toml:ro" \
+    --tmpfs /var/lib/garage:uid=65532,mode=0700 \
+    -e "GARAGE_RPC_SECRET=$(hex 32)" \
+    -e "GARAGE_DEFAULT_ACCESS_KEY=$key" \
+    -e "GARAGE_DEFAULT_SECRET_KEY=$secret" \
+    -e GARAGE_DEFAULT_BUCKET=test \
+    "$image" /garage server --single-node --default-bucket >/dev/null
+at=$(docker port "$name" 3900/tcp)
+
+s3() {
+    curl -sS --fail --max-time 60 --aws-sigv4 aws:amz:garage:s3 --user "$key:$secret" "$@"
+}
+
+for try in {1..30}; do
+    s3 -o /dev/null "http://$at/test" 2>/dev/null && break
+    ((try < 30)) || fail "Garage doesn't answer"
+    sleep 1
+done
+echo "ok  it starts"
+
+# More than one of Garage's blocks, which have 1 MiB.
+head -c 20000000 /dev/urandom > "$dir/in"
+s3 -T "$dir/in" "http://$at/test/file" || fail "the file doesn't go in"
+s3 -o "$dir/out" "http://$at/test/file" || fail "the file doesn't come back"
+cmp "$dir/in" "$dir/out" || fail "another file comes back"
+echo "ok  a file goes in and comes back the same"
+
+# glibc's own loader says what it loads, as `ldd` has it do. The image has no shell to ask.
+docker run --rm -e LD_TRACE_LOADED_OBJECTS=1 "$image" | grep -F /libc.so.6 || fail "glibc isn't loaded"
+echo "ok  glibc is loaded"
