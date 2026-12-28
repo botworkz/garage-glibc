@@ -9,8 +9,10 @@ ARG GARAGE_SHA256=cf6528564bffdbcdd31026d22f99979ff769a2fbde76c5221050301d1b02dc
 ARG RUST=1.95.0
 # Debian's packages as they were then. apt checks their signatures as always.
 ARG DEBIAN_AT=20261228T023028Z
-RUN set -eu; \
-    rm -f /etc/apt/sources.list.d/debian.sources; \
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+WORKDIR /src
+# hadolint ignore=DL3008  # their versions are DEBIAN_AT's
+RUN rm -f /etc/apt/sources.list.d/debian.sources; \
     url=http://snapshot.debian.org/archive; \
     printf 'deb [check-valid-until=no] %s\n' \
         "$url/debian/$DEBIAN_AT bookworm main" \
@@ -18,7 +20,7 @@ RUN set -eu; \
     apt-get update; \
     apt-get install -y --no-install-recommends ca-certificates git make pkg-config protobuf-compiler; \
     rustup toolchain install "$RUST" --profile minimal --no-self-update; \
-    git init -q /src; cd /src; \
+    git init -q; \
     git fetch -q --depth 1 https://github.com/deuxfleurs-org/garage.git "$GARAGE_COMMIT"; \
     git checkout -q FETCH_HEAD; \
     test "$(git rev-parse HEAD)" = "$GARAGE_COMMIT"; \
@@ -31,9 +33,7 @@ RUN set -eu; \
 ENV CARGO_PROFILE_RELEASE_LTO=fat \
     CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
     CARGO_PROFILE_RELEASE_STRIP=symbols
-RUN set -eu; \
-    cd /src; \
-    export RUSTUP_TOOLCHAIN="$RUST" GIT_VERSION="$GARAGE_VERSION"; \
+RUN export RUSTUP_TOOLCHAIN="$RUST" GIT_VERSION="$GARAGE_VERSION"; \
     cargo build --release --locked -p garage --no-default-features --features bundled-libs,lmdb,sqlite,metrics; \
     git diff --exit-code; \
     install -D -m 0755 target/release/garage /out/garage; \
