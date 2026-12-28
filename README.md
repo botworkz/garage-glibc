@@ -12,19 +12,24 @@ docker build -t garage-glibc .
 ./test garage-glibc
 ```
 
+Garage's web interface is in it, at `/ui/` on the admin port, whenever that port is on. It asks for an admin token. It
+has the nodes, buckets, keys and tokens, but no list of a bucket's files.
+
 Of the release's features these are left out: the K2V API, the `fjall` database, finding other nodes through Consul or
-Kubernetes, traces over OTLP, logs to syslog or journald, and the browser's interface.
+Kubernetes, traces over OTLP, and logs to syslog or journald.
 
 ## Updates
 
-Everything is pinned. Dependabot updates the two images that the build starts from, the actions, and the linters. It
+Everything is pinned. Dependabot updates the images that the build starts from, the actions, and the linters. It
 can't update these, which are in the [Dockerfile](./Dockerfile):
 
 - **Garage:** `GARAGE_VERSION`, `GARAGE_COMMIT`, `GARAGE_SHA256` and `RUST` move together, by hand. The build fails if
   they don't fit each other.
+- **The web interface:** the three `WEBADMIN_…`, with Garage. The build fails if it isn't the version that Garage names.
 - **Debian's packages for the build:** `DEBIAN_AT`, a time on [snapshot.debian.org](https://snapshot.debian.org/).
 
 ## Licences
 
-Garage is under the [AGPL, version 3](https://github.com/deuxfleurs-org/garage/blob/main-v2/LICENSE), and so is
-the program in the image. This repository's own files are under the [GPL, version 3](./LICENSE).
+Garage and its web interface are under the
+[AGPL, version 3](https://github.com/deuxfleurs-org/garage/blob/main-v2/LICENSE), and so is the program in the image.
+This repository's own files are under the [GPL, version 3](./LICENSE).
