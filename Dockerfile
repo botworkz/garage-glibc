@@ -1,6 +1,6 @@
 # Garage's release, from its own source with no line changed, built against glibc in place of
 # musl: for its memory allocator.
-FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS build
+FROM rust:1.100.1-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS build
 # These move together: the tag, its commit, the sum of all its files (as git archives them, below)
 # and RUST, which is nix/compile.nix's there.
 ARG GARAGE_VERSION=v2.6.0
