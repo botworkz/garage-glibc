@@ -17,8 +17,8 @@ Kubernetes, traces over OTLP, logs to syslog or journald, and the browser's inte
 
 ## Updates
 
-Everything is pinned. Dependabot updates the two images that the build starts from, the actions, and yamllint. It can't
-update these, which are in the [Dockerfile](./Dockerfile):
+Everything is pinned. Dependabot updates the two images that the build starts from, the actions, and the linters. It
+can't update these, which are in the [Dockerfile](./Dockerfile):
 
 - **Garage:** `GARAGE_VERSION`, `GARAGE_COMMIT`, `GARAGE_SHA256` and `RUST` move together, by hand. The build fails if
   they don't fit each other.
