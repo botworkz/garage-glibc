@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tries an image: starts Garage, puts a file in, reads it back, and looks which libc is loaded.
+# Tries an image: starts Garage, puts a file in, reads it back, asks for the web
+# interface, and looks which libc is loaded.
 #
 #   ./test garage-glibc
 set -euo pipefail
@@ -29,12 +30,15 @@ rpc_bind_addr = "127.0.0.1:3901"
 [s3_api]
 api_bind_addr = "0.0.0.0:3900"
 s3_region = "garage"
+
+[admin]
+api_bind_addr = "0.0.0.0:3903"
 TOML
 
 # For this run alone.
 key=GK$(hex 12)
 secret=$(hex 32)
-docker run -d --name "$name" -p 127.0.0.1::3900 \
+docker run -d --name "$name" -p 127.0.0.1::3900 -p 127.0.0.1::3903 \
     -v "$dir/garage.toml:/etc/garage.toml:ro" \
     --tmpfs /var/lib/garage:uid=65532,mode=0700 \
     -e "GARAGE_RPC_SECRET=$(hex 32)" \
@@ -61,6 +65,10 @@ s3 -T "$dir/in" "http://$at/test/file" || fail "the file doesn't go in"
 s3 -o "$dir/out" "http://$at/test/file" || fail "the file doesn't come back"
 cmp "$dir/in" "$dir/out" || fail "another file comes back"
 echo "ok  a file goes in and comes back the same"
+
+page=$(curl -sS --fail --max-time 60 "http://$(docker port "$name" 3903/tcp)/ui/") || fail "no web interface"
+[[ $page == *"<script"* ]] || fail "the web interface is something else: $page"
+echo "ok  the web interface is there"
 
 # glibc's own loader says what it loads, as `ldd` has it do. The image has no shell to ask.
 docker run --rm -e LD_TRACE_LOADED_OBJECTS=1 "$image" | grep -F /libc.so.6 || fail "glibc isn't loaded"
