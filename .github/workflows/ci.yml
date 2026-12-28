@@ -1,3 +1,8 @@
+# To publish: set VERSION to a release and land it on main.
+# - 2.6.0.1 is Garage's version and our count for it, and 2.6.0.1-dev is no release yet.
+# - `publish` pushes the image that `image` has tested to ghcr.io/botworkz/garage-glibc, as
+#   VERSION and `latest`, and makes the GitHub release.
+# - A version that has been released isn't published again.
 name: CI
 
 on:
@@ -12,7 +17,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Not a publish half way.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   image:
@@ -22,6 +28,14 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
     - run: docker build --progress=plain -t garage-glibc .
     - run: ./test garage-glibc
+    - if: github.event_name != 'pull_request'
+      run: docker save garage-glibc -o image.tar
+    - if: github.event_name != 'pull_request'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: image
+        path: image.tar
+        retention-days: 1
 
   lint:
     runs-on: ubuntu-24.04
@@ -35,3 +49,72 @@ jobs:
     - run: yamllint --strict -f github .
     - run: hadolint Dockerfile
     - run: shellcheck test
+
+  # Apart from the build, so that nothing which the build runs is near its token.
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [image, lint]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: write
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Read VERSION
+      id: version
+      run: |
+        version=$(tr -d '[:space:]' <VERSION)
+        is_release=false
+        if [[ $version == *-* ]]; then
+          echo "$version is no release"
+        elif [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[1-9][0-9]*$ ]]; then
+          echo "::error::VERSION is '$version', not Garage's version and a count, such as 2.6.0.1"
+          exit 1
+        elif gh release view "v$version" >/dev/null 2>&1; then
+          echo "::warning::v$version has been released already, so nothing is published"
+        else
+          is_release=true
+        fi
+        printf '%s\n' "version=$version" "is_release=$is_release" >>"$GITHUB_OUTPUT"
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      if: steps.version.outputs.is_release == 'true'
+      with:
+        name: image
+    - name: Refuse to overwrite an image
+      if: steps.version.outputs.is_release == 'true'
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        # Only a clear "not there" will do.
+        bearer=$(curl -sS --fail -u "$GITHUB_ACTOR:$GH_TOKEN" \
+          "https://ghcr.io/token?service=ghcr.io&scope=repository:$GITHUB_REPOSITORY:pull" | jq -er .token)
+        code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $bearer" \
+          -H 'Accept: application/vnd.oci.image.index.v1+json' \
+          -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+          -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' \
+          "https://ghcr.io/v2/$GITHUB_REPOSITORY/manifests/$VERSION")
+        [[ $code == 404 ]] || { echo "::error::$IMAGE:$VERSION: the registry says $code, not 404"; exit 1; }
+    - name: Publish
+      if: steps.version.outputs.is_release == 'true'
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        docker load -i image.tar
+        docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+        for tag in "$VERSION" latest; do
+          docker tag garage-glibc "$IMAGE:$tag"
+          docker push "$IMAGE:$tag"
+        done
+        docker logout ghcr.io
+        pinned=$(docker inspect -f '{{index .RepoDigests 0}}' "$IMAGE:$VERSION")
+        gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" \
+          --notes "\`$IMAGE:$VERSION@${pinned#*@}\`"

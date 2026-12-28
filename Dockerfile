@@ -10,6 +10,7 @@ ARG RUST=1.95.0
 # Debian's packages as they were then. apt checks their signatures as always.
 ARG DEBIAN_AT=20261228T023028Z
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+COPY VERSION /VERSION
 WORKDIR /src
 # hadolint ignore=DL3008  # their versions are DEBIAN_AT's
 RUN rm -f /etc/apt/sources.list.d/debian.sources; \
@@ -27,6 +28,8 @@ RUN rm -f /etc/apt/sources.list.d/debian.sources; \
     git -c tar.umask=0022 archive --format=tar HEAD -o /src.tar; \
     echo "$GARAGE_SHA256  /src.tar" | sha256sum -c --strict; \
     rm /src.tar; \
+    grep -qxF "version = \"${GARAGE_VERSION#v}\"" src/garage/Cargo.toml; \
+    test "$(cut -d . -f 1-3 /VERSION)" = "${GARAGE_VERSION#v}"; \
     grep -qF "rust-bin.stable.\"$RUST\"" nix/compile.nix
 # Smaller and faster than the source's own profile, for a longer build. Without its symbols a
 # backtrace has no names; a panic still says its file and line.
@@ -38,6 +41,9 @@ RUN export RUSTUP_TOOLCHAIN="$RUST" GIT_VERSION="$GARAGE_VERSION"; \
     git diff --exit-code; \
     install -D -m 0755 target/release/garage /out/garage; \
     rm -rf target; \
+    # The AGPL asks for both of whoever passes it on.
+    install -D -m 0644 -t /out/doc LICENSE; \
+    echo "Garage $GARAGE_VERSION, unchanged: https://git.deuxfleurs.fr/Deuxfleurs/garage/src/commit/$GARAGE_COMMIT" > /out/doc/SOURCE; \
     # The oldest glibc that it runs on, as README.md says.
     needs=$(objdump -T /out/garage | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1); \
     echo "it needs $needs"; \
@@ -46,6 +52,9 @@ RUN export RUSTUP_TOOLCHAIN="$RUST" GIT_VERSION="$GARAGE_VERSION"; \
 FROM gcr.io/distroless/base-nossl-debian12:nonroot@sha256:be40c00dfabd86576d92666e87e406714d5618342de1a0c213ad232de255172e
 COPY --from=build /lib/x86_64-linux-gnu/libgcc_s.so.1 /lib/x86_64-linux-gnu/libgcc_s.so.1
 COPY --from=build /out/garage /garage
+COPY --from=build /out/doc /usr/share/doc/garage
+LABEL org.opencontainers.image.source=https://github.com/botworkz/garage-glibc
+LABEL org.opencontainers.image.licenses=AGPL-3.0
 # With this image's own libraries: it doesn't start if one is missing.
 RUN ["/garage", "--version"]
 ENV RUST_LOG=garage=info
